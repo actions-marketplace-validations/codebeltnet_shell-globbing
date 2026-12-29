@@ -38,26 +38,46 @@ runs:
           done
         done
 
-        # Remove excluded files
-        for pat in "${exclude_patterns[@]}"; do
-          for ((i=${#files[@]}-1; i>=0; i--)); do
-            if [[ "${files[$i]}" == $pat ]]; then
-              unset 'files[i]'
+        # Remove excluded files with a forward filter so every file is checked
+        # exactly once (the previous indexed unset loop used ${#files[@]} as max
+        # index and missed trailing entries once the array became sparse).
+        filtered=()
+        for f in "${files[@]}"; do
+          skip=false
+          for pat in "${exclude_patterns[@]}"; do
+            if [[ "$f" == $pat ]]; then
+              skip=true
+              break
             fi
           done
+          if [[ "$skip" == "false" ]]; then
+            filtered+=("$f")
+          fi
         done
+        files=("${filtered[@]}")
 
-        # Remove duplicates and build JSON array
+        # Remove duplicates with exact matching
         unique_files=()
         for f in "${files[@]}"; do
-          [[ " ${unique_files[*]} " == *" $f "* ]] || unique_files+=("$f")
+          found=false
+          for u in "${unique_files[@]}"; do
+            if [[ "$u" == "$f" ]]; then
+              found=true
+              break
+            fi
+          done
+          if [[ "$found" == "false" ]]; then
+            unique_files+=("$f")
+          fi
         done
 
         # Produce JSON
         json="["
         sep=""
         for f in "${unique_files[@]}"; do
-          json+="${sep}\"$f\""
+          escaped=${f//\\/\\\\}
+          escaped=${escaped//\"/\\\"}
+          json+="${sep}\"$escaped\""
           sep=","
         done
         json+="]"
